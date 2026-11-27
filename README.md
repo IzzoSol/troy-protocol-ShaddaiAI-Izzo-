@@ -1,0 +1,61 @@
+# Troy Protocol
+
+Uniswap v4 hooks for Elysium (chain 99901), the L3 that settles to Hyperliquid's HyperEVM.
+Troy's hooks pay liquidity providers what arbitrage bots used to take, price pools against
+Hyperliquid, and give contracts a safe way to trade on HyperCore.
+
+> **Unaudited.** The contracts have been through internal adversarial reviews, not a third-party
+> audit. Use small amounts. See [SECURITY.md](SECURITY.md) to report an issue.
+
+## Contracts
+
+| Contract | What it does | Status |
+|---|---|---|
+| `HermesHook` | A "sister" pool next to a token's main pool (any approved pad hook). When the two prices drift apart, the next swap closes the gap inside the same transaction and splits the profit: LPs 50%, Troy 40%, the swapper's cashback 10%. | **Live on mainnet** |
+| `TroyLiquidity` | An owner-only position wallet: opens or joins a Hermes sister pool and withdraws. One per user. | Live, per user |
+| `PoseidonHook` + `PoseidonFeed` | Pools priced against Hyperliquid's oracle price. A swap that closes a gap pays LPs part of that gap; a swap that opens one pays an opening charge. Fees are capped and live-pool changes wait one day. | v1 live (no pools); **v2 in this repo, to redeploy** |
+| `TroyClaims` | Redeems the ERC-6909 claims Hermes and Poseidon pay out (cashback, LP drips, Troy's share) to a normal wallet. | New, to deploy |
+| `PriceHistory` | A public, ownerless price history: Hyperliquid oracle/mark prices, funding and v4 pool prices. Anyone can record a reading; any contract can read averages over a window, funding since a time, freshness and pool-vs-Hyperliquid basis. See [docs/oracle.md](docs/oracle.md). | New, deploys with Elysium's HyperCore read upgrade |
+| `TroyGate` | Checks every order a contract sends to HyperCore against limits the account owner set: assets, order size, position, daily notional, drawdown halt, expiry. | Built, waits for the HyperCore write upgrade |
+| `TroyHedgeHook` | A pool whose HYPE exposure is hedged on HyperCore through the gate. | Built, waits for the upgrade |
+| `TroyTwap` | Splits an order between an Elysium pool and HyperCore, slice by slice. | Built, waits for the upgrade |
+| `TroyQuoter` | Exact quotes for swaps through Troy pools (read-only, via `eth_call`). | Off-chain tool |
+
+`src/interfaces/IElysiumCore.sol` and `src/oracle/EL1ReadAdapter.sol` model Kinetiq's HyperCore
+read and write interfaces, which are not published yet. Only those files change when they are.
+
+## Deployed on Elysium mainnet (chain 99901)
+
+| Contract | Address | Verified |
+|---|---|---|
+| HermesHook | [`0x36c08b0DFc91Ce8a0d47957bC428981F9939a0C0`](https://elysium.kinetiq.xyz/explorer/address/0x36c08b0DFc91Ce8a0d47957bC428981F9939a0C0) | Yes |
+| PoseidonFeed (v1) | [`0x289eCEa47D1342EF099c1E46a3501b74B488dB22`](https://elysium.kinetiq.xyz/explorer/address/0x289eCEa47D1342EF099c1E46a3501b74B488dB22) | Yes |
+| PoseidonHook (v1) | [`0x37B62C41D5eC37F34050dcf66c75630b104120c4`](https://elysium.kinetiq.xyz/explorer/address/0x37B62C41D5eC37F34050dcf66c75630b104120c4) | Yes |
+| Uniswap v4 PoolManager | `0xE2e105d3F7209A9DA11f83cCf3E7398a753823F1` | Uniswap's |
+
+The verified source of the deployed contracts is the version they were deployed from. This
+repository holds the current source, which includes the fixes listed in the changelog below.
+
+## Build and test
+
+Requires [Foundry](https://getfoundry.sh). Dependencies (`lib/`): forge-std, OpenZeppelin
+Contracts, Uniswap v4-core and v4-periphery.
+
+```sh
+forge build
+forge test --no-match-path "test/**/*.fork.t.sol"   # unit tests, no network
+forge test --match-path "test/fork/*"                 # fork tests against Elysium mainnet
+```
+
+## Changelog
+
+**2026-11-27, security pass**
+- Poseidon: gap measured against the oracle price (configurable per pool); opening charge on swaps that move the pool away from Hyperliquid; hard caps on fees; live-pool config changes delayed one day; feed pushes clamped to 5% per push and 20% per 5 minutes.
+- Hermes (next deployment): repointing a pool to the other side settles the pending LP drip first.
+- TroyGate: only the account or a manager it names can set limits; sells count at the higher of limit and mark.
+- TroyHedgeHook: one pool fixed by the owner; a failed price read can no longer block LP withdrawals.
+- New: `TroyClaims`, `PriceHistory`.
+
+## License
+
+[Business Source License 1.1](LICENSE). Interfaces are MIT.
