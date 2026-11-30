@@ -2,7 +2,8 @@
 
 Uniswap v4 hooks for Elysium (chain 99901), the L3 that settles to Hyperliquid's HyperEVM.
 Troy's hooks pay liquidity providers what arbitrage bots used to take, price pools against
-Hyperliquid, and give contracts a safe way to trade on HyperCore.
+Hyperliquid, give AI agents an onchain account and a venue to trade, and give contracts a safe way to
+trade on HyperCore.
 
 > **Unaudited.** The contracts have been through internal adversarial reviews, not a third-party
 > audit. Use small amounts. See [SECURITY.md](SECURITY.md) to report an issue.
@@ -15,9 +16,11 @@ Hyperliquid, and give contracts a safe way to trade on HyperCore.
 | `TroyLiquidity` | An owner-only position wallet: opens or joins a Hermes sister pool and withdraws. One per user. | Live, per user |
 | `TroyLiquidityQ` | Same as `TroyLiquidity` for Hermes sister pools quoted in any token (KNTQ first), funded in native HYPE. | Live, per user |
 | `WallsLocker` | Permanent full-range liquidity for one native-HYPE pool. No function removes liquidity or sends funds out; the keeper can only add, and only near the expected price. | **Live on mainnet** |
+| `MandateFactory` + `MandateAccount` | Troy Mandates: an onchain account where an agent trades inside limits the owner sets (allowed tokens and pools, per-trade and daily USD caps, slippage against Troy Oracle, drawdown halt, cooldown, expiry) and can never withdraw. The owner can be any wallet, multisig or contract. See [docs/mandates.md](docs/mandates.md). | **Live on mainnet** |
+| `AgentLaneHook` | Troy agent lane: a dynamic-fee v4 hook where swaps from a Troy Mandates account pay 0.15% and everyone else 0.30%. A swap that closes a gap to Troy Oracle pays a gap fee whoever sends it. See [docs/agent-lane.md](docs/agent-lane.md). | **Live on mainnet** |
 | `PoseidonHook` + `PoseidonFeed` | Pools priced against Hyperliquid's oracle price. A swap that closes a gap pays LPs part of that gap; a swap that opens one pays an opening charge. Fees are capped and live-pool changes wait one day. | v1 live (no pools); **v2 in this repo, to redeploy** |
 | `TroyClaims` | Redeems the ERC-6909 claims Hermes and Poseidon pay out (cashback, LP drips, Troy's share) to a normal wallet. | New, to deploy |
-| `PriceHistory` | A public, ownerless price history: Hyperliquid oracle/mark prices, funding and v4 pool prices. Anyone can record a reading; any contract can read averages over a window, funding since a time, freshness and pool-vs-Hyperliquid basis. See [docs/oracle.md](docs/oracle.md). | New, deploys with Elysium's HyperCore read upgrade |
+| `PriceHistory` + `PoseidonFeedReader` | A public, ownerless price history: Hyperliquid oracle/mark prices, funding and v4 pool prices. Anyone can record a reading; any contract can read averages over a window, funding since a time, freshness and pool-vs-Hyperliquid basis. See [docs/oracle.md](docs/oracle.md). | **Live on mainnet**, recording Troy Oracle (HYPE, NVDA, S&P 500, Gold, Tesla); HyperCore feeds with the read upgrade |
 | `TroyGate` | Checks every order a contract sends to HyperCore against limits the account owner set: assets, order size, position, daily notional, drawdown halt, expiry. | Built, waits for the HyperCore write upgrade |
 | `TroyHedgeHook` | A pool whose HYPE exposure is hedged on HyperCore through the gate. | Built, waits for the upgrade |
 | `TroyTwap` | Splits an order between an Elysium pool and HyperCore, slice by slice. | Built, waits for the upgrade |
@@ -35,6 +38,10 @@ read and write interfaces, which are not published yet. Only those files change 
 | PoseidonFeed (v1) | [`0x289eCEa47D1342EF099c1E46a3501b74B488dB22`](https://elysium.kinetiq.xyz/explorer/address/0x289eCEa47D1342EF099c1E46a3501b74B488dB22) | Yes |
 | PoseidonHook (v1) | [`0x37B62C41D5eC37F34050dcf66c75630b104120c4`](https://elysium.kinetiq.xyz/explorer/address/0x37B62C41D5eC37F34050dcf66c75630b104120c4) | Yes |
 | WallsLocker | [`0x4cb78afe6285916cdc3a36e872fe10e2547e25fb`](https://elysium.kinetiq.xyz/explorer/address/0x4cb78afe6285916cdc3a36e872fe10e2547e25fb) | Yes |
+| PriceHistory | [`0x48de455540928f19e152cc15136da9b1f666bd63`](https://elysium.kinetiq.xyz/explorer/address/0x48de455540928f19e152cc15136da9b1f666bd63) | Yes |
+| PoseidonFeedReader | [`0xe89b77b4271cf0d5605dbb7189d5914db1fb7a74`](https://elysium.kinetiq.xyz/explorer/address/0xe89b77b4271cf0d5605dbb7189d5914db1fb7a74) | Yes |
+| MandateFactory | [`0x6f043507729D617c78235dE20Bd4812b44be5E46`](https://elysium.kinetiq.xyz/explorer/address/0x6f043507729D617c78235dE20Bd4812b44be5E46) | Yes |
+| AgentLaneHook | [`0x98e560081FE827BB718160a0fe5530E87331E0C4`](https://elysium.kinetiq.xyz/explorer/address/0x98e560081FE827BB718160a0fe5530E87331E0C4) | Yes |
 | Uniswap v4 PoolManager | `0xE2e105d3F7209A9DA11f83cCf3E7398a753823F1` | Uniswap's |
 
 The verified source of the deployed contracts is the version they were deployed from. This
@@ -52,6 +59,11 @@ forge test --match-path "test/fork/*"                 # fork tests against Elysi
 ```
 
 ## Changelog
+
+**2026-11-30, agents**
+- New, live: Troy Mandates (`MandateFactory`, `MandateAccount`), agent accounts with onchain limits that can never withdraw. Unit, fuzz and mainnet-fork tests.
+- New, live: Troy agent lane (`AgentLaneHook`), a v4 hook pool where Troy Mandates accounts pay 0.15% and everyone else 0.30%; gap-closing swaps pay a gap fee. Unit and mainnet-fork tests.
+- `PriceHistory` is live, recording Troy Oracle through `PoseidonFeedReader`.
 
 **2026-11-30**
 - New: `WallsLocker` (live), `TroyLiquidityQ`, `StockPoolDemo`, scripts to open sister pools and deploy `TroyClaims`.
