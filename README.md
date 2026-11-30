@@ -13,12 +13,15 @@ Hyperliquid, and give contracts a safe way to trade on HyperCore.
 |---|---|---|
 | `HermesHook` | A "sister" pool next to a token's main pool (any approved pad hook). When the two prices drift apart, the next swap closes the gap inside the same transaction and splits the profit: LPs 50%, Troy 40%, the swapper's cashback 10%. | **Live on mainnet** |
 | `TroyLiquidity` | An owner-only position wallet: opens or joins a Hermes sister pool and withdraws. One per user. | Live, per user |
+| `TroyLiquidityQ` | Same as `TroyLiquidity` for Hermes sister pools quoted in any token (KNTQ first), funded in native HYPE. | Live, per user |
+| `WallsLocker` | Permanent full-range liquidity for one native-HYPE pool. No function removes liquidity or sends funds out; the keeper can only add, and only near the expected price. | **Live on mainnet** |
 | `PoseidonHook` + `PoseidonFeed` | Pools priced against Hyperliquid's oracle price. A swap that closes a gap pays LPs part of that gap; a swap that opens one pays an opening charge. Fees are capped and live-pool changes wait one day. | v1 live (no pools); **v2 in this repo, to redeploy** |
 | `TroyClaims` | Redeems the ERC-6909 claims Hermes and Poseidon pay out (cashback, LP drips, Troy's share) to a normal wallet. | New, to deploy |
 | `PriceHistory` | A public, ownerless price history: Hyperliquid oracle/mark prices, funding and v4 pool prices. Anyone can record a reading; any contract can read averages over a window, funding since a time, freshness and pool-vs-Hyperliquid basis. See [docs/oracle.md](docs/oracle.md). | New, deploys with Elysium's HyperCore read upgrade |
 | `TroyGate` | Checks every order a contract sends to HyperCore against limits the account owner set: assets, order size, position, daily notional, drawdown halt, expiry. | Built, waits for the HyperCore write upgrade |
 | `TroyHedgeHook` | A pool whose HYPE exposure is hedged on HyperCore through the gate. | Built, waits for the upgrade |
 | `TroyTwap` | Splits an order between an Elysium pool and HyperCore, slice by slice. | Built, waits for the upgrade |
+| `StockPoolDemo` | Owner-only wallet for a small stock-pool demonstration on the Poseidon hook. | Demo |
 | `TroyQuoter` | Exact quotes for swaps through Troy pools (read-only, via `eth_call`). | Off-chain tool |
 
 `src/interfaces/IElysiumCore.sol` and `src/oracle/EL1ReadAdapter.sol` model Kinetiq's HyperCore
@@ -31,6 +34,7 @@ read and write interfaces, which are not published yet. Only those files change 
 | HermesHook | [`0x36c08b0DFc91Ce8a0d47957bC428981F9939a0C0`](https://elysium.kinetiq.xyz/explorer/address/0x36c08b0DFc91Ce8a0d47957bC428981F9939a0C0) | Yes |
 | PoseidonFeed (v1) | [`0x289eCEa47D1342EF099c1E46a3501b74B488dB22`](https://elysium.kinetiq.xyz/explorer/address/0x289eCEa47D1342EF099c1E46a3501b74B488dB22) | Yes |
 | PoseidonHook (v1) | [`0x37B62C41D5eC37F34050dcf66c75630b104120c4`](https://elysium.kinetiq.xyz/explorer/address/0x37B62C41D5eC37F34050dcf66c75630b104120c4) | Yes |
+| WallsLocker | [`0x4cb78afe6285916cdc3a36e872fe10e2547e25fb`](https://elysium.kinetiq.xyz/explorer/address/0x4cb78afe6285916cdc3a36e872fe10e2547e25fb) | Yes |
 | Uniswap v4 PoolManager | `0xE2e105d3F7209A9DA11f83cCf3E7398a753823F1` | Uniswap's |
 
 The verified source of the deployed contracts is the version they were deployed from. This
@@ -48,6 +52,10 @@ forge test --match-path "test/fork/*"                 # fork tests against Elysi
 ```
 
 ## Changelog
+
+**2026-11-30**
+- New: `WallsLocker` (live), `TroyLiquidityQ`, `StockPoolDemo`, scripts to open sister pools and deploy `TroyClaims`.
+- Fork tests against Elysium mainnet state: Walls, token-quoted sisters, keeper refuel, gap keeper, Montra pools, stock pools on Poseidon.
 
 **2026-11-27, security pass**
 - Poseidon: gap measured against the oracle price (configurable per pool); opening charge on swaps that move the pool away from Hyperliquid; hard caps on fees; live-pool config changes delayed one day; feed pushes clamped to 5% per push and 20% per 5 minutes.
