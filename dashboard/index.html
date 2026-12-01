@@ -1,0 +1,60 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Troy on Elysium — Built by Shaddai</title>
+<style>
+:root{--bg:#04141f;--panel:#0a2436;--line:#14506e;--txt:#e8f6ff;--mut:#9fc6da;--acc:#37d5f2;--gold:#e8c15a;--bad:#ff7a7a;--ok:#5be8a4}
+*{box-sizing:border-box}body{margin:0;background:radial-gradient(1200px 600px at 50% -10%,#0d3a57,var(--bg));color:var(--txt);font:16px/1.5 system-ui,sans-serif}
+.wrap{max-width:1080px;margin:auto;padding:24px}h1{font-size:2.2rem;margin:.2em 0}.sub{color:var(--mut)}
+.grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(300px,1fr));gap:16px;margin-top:20px}
+.card{background:var(--panel);border:1px solid var(--line);border-radius:14px;padding:16px;box-shadow:0 0 24px #0006}
+.tag{display:inline-block;padding:2px 8px;border-radius:99px;border:1px solid var(--acc);color:var(--acc);font-size:.75rem;margin-right:6px}
+.tag.bad{border-color:var(--bad);color:var(--bad)}.tag.ok{border-color:var(--ok);color:var(--ok)}.tag.gold{border-color:var(--gold);color:var(--gold)}
+table{width:100%;border-collapse:collapse;font-size:.85rem}td,th{padding:6px;border-bottom:1px solid var(--line);text-align:left;word-break:break-all}
+a{color:var(--acc)}button{background:var(--acc);border:0;border-radius:10px;padding:10px 16px;font-weight:700;cursor:pointer}
+input,select{background:#06202f;color:var(--txt);border:1px solid var(--line);border-radius:8px;padding:8px;width:100%}
+.small{font-size:.8rem;color:var(--mut)}pre{background:#06202f;padding:10px;border-radius:10px;overflow:auto;font-size:.8rem}
+.hero{text-align:center;padding:48px 0 8px}.hero .mark{font-size:3rem}
+</style></head><body><div class="wrap">
+<div class="hero"><div class="mark">🕊️</div><h1>Troy on Elysium</h1>
+<p class="sub">Know before you trade. A fail-closed dashboard for the Troy protocol on Elysium — every read proven, stale, or honestly <b>UNKNOWN</b>.</p>
+<p><span class="tag gold">Built by Shaddai</span><span class="tag" id="netTag">network…</span><span class="tag" id="liveTag">LIVE read: pending</span></p></div>
+
+<div class="grid">
+<section class="card"><h2>Protocol status <span class="tag">LIVE read</span></h2>
+<p>Chain: <b id="chainId">UNKNOWN</b> · Block: <b id="blockNum">UNKNOWN</b></p>
+<p class="small">Read via JSON-RPC <code>eth_chainId</code> / <code>eth_blockNumber</code>. If the endpoint fails, this stays UNKNOWN — never faked.</p>
+<button id="refresh">Refresh reads</button></section>
+
+<section class="card"><h2>Oracle freshness</h2>
+<p>Snapshot evidence (block 14794725, 2026-12-01):</p>
+<ul><li>Oracle price: <span class="tag ok">PROVEN</span></li>
+<li>TWAP 3600s: <span class="tag ok">PROVEN ≤5 bps</span></li>
+<li>Agent lane: <span class="tag ok">PROVEN config</span></li>
+<li>Mandate account: <span class="tag bad">UNKNOWN — none exist</span></li></ul>
+<p class="small">Freshness grading mirrors <code>shaddai-oracle-freshness</code>: missing/stale/disagreeing reads fail closed.</p></section>
+
+<section class="card"><h2>Pool / Hermes / Poseidon</h2>
+<p>Mandate lane fee: <b>1500 pips</b> vs public <b>3000 pips</b> <span class="tag ok">PROVEN config read</span></p>
+<p class="small">Hermes: LP-arbitrage hook. Poseidon: oracle feed + hook. PoolManager: Uniswap v4. Gap surcharge not quoted — labelled, not invented.</p></section>
+</div>
+
+<section class="card" style="margin-top:16px"><h2>Deployed contracts</h2>
+<table><thead><tr><th>Contract</th><th>Address</th><th>Role</th><th>Code</th></tr></thead><tbody id="contracts"></tbody></table>
+<p class="small">Addresses from the Troy README (read 2026-12-01). “Code” = live <code>eth_getCode</code> result when RPC is reachable; otherwise UNKNOWN.</p></section>
+
+<div class="grid">
+<section class="card"><h2>Prepare an intent (unsigned)</h2>
+<p class="small">Prepare-only: you sign in your own wallet. We hold no keys, sign nothing, custody nothing. Laws shown before any action: max 3× leverage, &gt;5% price impact blocked, kill switch, refusal log, cost before charge.</p>
+<label>Trade size (USD)<input id="amt" type="number" value="1000" min="1"></label>
+<p>Lane cost: <b id="laneCost">—</b> · Public cost: <b id="pubCost">—</b> · Saving: <b id="saving">—</b></p>
+<button id="prep">Prepare unsigned intent</button><pre id="intentOut">No intent prepared.</pre></section>
+
+<section class="card"><h2>Adapters</h2><div id="adapters"></div>
+<p class="small">Adapters are optional slots behind documented interfaces. The page works fully without them.</p></section>
+</div>
+
+<section class="card" style="margin-top:16px"><h2>Security &amp; readiness disclaimer</h2>
+<p class="small">Upstream Troy contracts are <b>unaudited</b> per their README and licensed BSL-1.1 (non-production use; change date 2028-11-27). This dashboard is an open-source contribution, <b>not production-ready</b>, and not financial advice. Verify addresses independently. Nothing here moves value; any future signing happens only in your own wallet after your explicit approval.</p>
+<p class="small">Upstream: <a href="https://github.com/troy-protocol/troy-protocol">troy-protocol/troy-protocol</a> · Fork: <a href="https://github.com/IzzoSol/troy-protocol-ShaddaiAI-Izzo-">IzzoSol/troy-protocol-ShaddaiAI-Izzo-</a> · Built by Shaddai. Upstream attribution and license preserved.</p></section>
+</div>
+<script src="config.js"></script><script src="app.js"></script></body></html>
