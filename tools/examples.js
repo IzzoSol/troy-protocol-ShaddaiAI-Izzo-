@@ -55,3 +55,55 @@ console.log('oracle freshness:', freshness.status,
 // 4. Missing data fails closed — unknown is never dressed up as safe.
 const unknown = assessOracleFreshness({ now, spot: {} });
 console.log('missing data:', unknown.status, '| blockers:', unknown.blockers.join(', '));
+
+// 5. Builder-fee readiness: eligible builder, capped fee, exact quote.
+const { assessBuilderFee } = require('./shaddai-builder-fee');
+const builderFee = assessBuilderFee({
+  builder: { accountValueUsd: 250, accountMode: 'standard' },
+  approval: { signedByMainWallet: true, active: true, activeApprovals: 2, maxFeeBps: 5 },
+  order: { market: 'perp', side: 'buy', feeBps: 3, notionalUsd: 1000 },
+});
+console.log('builder fee:', builderFee.status, '| fee $' + builderFee.feeUsd);
+
+// 6. Mandate risk: leverage, liquidation buffer, daily circuit breaker.
+const { assessMandateRisk } = require('./shaddai-mandate-risk');
+const risk = assessMandateRisk({
+  position: { equityUsd: 1000, notionalUsd: 2000, markPx: 100, liquidationPx: 70, fundingRateBpsPerHour: 1 },
+  mandate: { dailyCapUsd: 500, dailyUsedUsd: 100 },
+});
+console.log('mandate risk:', risk.grade, '| leverage', risk.leverage + 'x',
+  '| liquidation buffer', risk.liquidationBufferBps, 'bps');
+
+// 7. TWAP plan: slice a large order inside the impact ceiling.
+const { planTwapSlices } = require('./shaddai-twap-planner');
+const twap = planTwapSlices({
+  intent: { totalUsd: 10000, slices: 10, durationSeconds: 3600, maxDeviationBps: 100 },
+  market: { depthUsdAt1Pct: 500000, twapPx: 69.17, spotPx: 69.20 },
+});
+console.log('twap plan:', twap.status, '|', twap.schedule.length, 'slices of $' + twap.sliceUsd);
+
+// 8. Dynamic fee: calm resting spread, directional widening on volatility.
+const { assessDynamicFee } = require('./shaddai-dynamic-fee');
+const dynFee = assessDynamicFee({
+  poolConfig: { restingFeePips: 3000, proven: true },
+  recentMoves: { upMoveBps: 110, downMoveBps: 8, windowSeconds: 300 },
+});
+console.log('dynamic fee:', dynFee.regime, '| up', dynFee.upFeePips, 'pips | down', dynFee.downFeePips, 'pips');
+
+// 9. Feed monitor: heartbeat, deviation, and confidence in one grade.
+const { assessFeedHealth } = require('./shaddai-feed-monitor');
+const feed = assessFeedHealth({ feed: { price: 69.135, ageSeconds: 4, referencePrice: 69.17, confidenceBps: 12 } });
+console.log('feed health:', feed.status, '| alert:', feed.alert);
+
+// 10. Lane eligibility: may this mandate use the agent lane right now?
+const { assessLaneEligibility } = require('./shaddai-lane-eligibility');
+const lane = assessLaneEligibility({
+  nowSeconds: 1000,
+  account: {
+    address: '0x6f043507729D617c78235dE20Bd4812b44be5E46', existsOnchain: true,
+    laneAuthorized: true, revoked: false, expiresAtSeconds: 2000,
+    dailyCapUsd: 500, dailyUsedUsd: 100,
+  },
+  action: { kind: 'swap', amountUsd: 250 },
+});
+console.log('lane eligibility:', lane.status, '| remaining budget $' + lane.remainingBudgetUsd);

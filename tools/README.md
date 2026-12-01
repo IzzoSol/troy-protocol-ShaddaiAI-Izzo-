@@ -20,6 +20,14 @@ No install step, no network. You will see a mandate graded, a paper intent check
 | `shaddai-oracle-freshness.js` | Is this price fresh, block-anchored, and in agreement across spot, TWAP, and a second source? |
 | `shaddai-connection-proof.js` | Is the Elysium endpoint really chain 99901, and is code actually deployed at the Troy addresses? |
 | `shaddai-read-roundtrip.js` | Do the oracle, price-history, and agent-lane reads survive a block-pinned round-trip against live chain state? |
+| `shaddai-lane-quote.js` | What does the mandate lane actually save versus the public fee on this trade size? |
+| `shaddai-builder-fee.js` | Is this builder eligible to earn a fee, and is the requested fee inside every cap? |
+| `shaddai-mandate-risk.js` | How much leverage is really on, how far is liquidation, and is today's budget spent? |
+| `shaddai-twap-planner.js` | How should this order be sliced over time so no slice moves the market too far? |
+| `shaddai-dynamic-fee.js` | What directional fee would this pool quote after the recent price moves? |
+| `shaddai-feed-monitor.js` | Is this oracle feed live — fresh heartbeat, tight deviation, tight confidence? |
+| `shaddai-hook-registry.js` | Is this hook registry entry structurally valid for Elysium? (Valid is not the same as safe.) |
+| `shaddai-lane-eligibility.js` | May this mandate account use the agent lane for this action, inside its remaining budget? |
 
 ## Live proof, not promises
 
@@ -38,6 +46,14 @@ That last line is the point of this toolkit: a failed check reads `unknown`, nev
 node tools/shaddai-mandate-health.test.js     # 12 checks
 node tools/shaddai-oracle-freshness.test.js   # 12 checks
 node tools/shaddai-read-roundtrip.test.js     # 15 checks
+node tools/shaddai-lane-quote.test.js         # 10 checks
+node tools/shaddai-builder-fee.test.js        # 14 checks
+node tools/shaddai-mandate-risk.test.js       # 11 checks
+node tools/shaddai-twap-planner.test.js       # 12 checks
+node tools/shaddai-dynamic-fee.test.js        # 8 checks
+node tools/shaddai-feed-monitor.test.js       # 8 checks
+node tools/shaddai-hook-registry.test.js      # 10 checks
+node tools/shaddai-lane-eligibility.test.js   # 10 checks
 node tools/shaddai-connection-proof.js        # live, read-only RPC
 ```
 
