@@ -28,6 +28,7 @@ No install step, no network. You will see a mandate graded, a paper intent check
 | `shaddai-feed-monitor.js` | Is this oracle feed live — fresh heartbeat, tight deviation, tight confidence? |
 | `shaddai-hook-registry.js` | Is this hook registry entry structurally valid for Elysium? (Valid is not the same as safe.) |
 | `shaddai-lane-eligibility.js` | May this mandate account use the agent lane for this action, inside its remaining budget? |
+| `shaddai-alert-router.js` | Which of these blockers should page, at what severity, and which repeats should cool down? |
 
 ## Live proof, not promises
 
@@ -54,6 +55,7 @@ node tools/shaddai-dynamic-fee.test.js        # 8 checks
 node tools/shaddai-feed-monitor.test.js       # 8 checks
 node tools/shaddai-hook-registry.test.js      # 10 checks
 node tools/shaddai-lane-eligibility.test.js   # 10 checks
+node tools/shaddai-alert-router.test.js       # 8 checks
 node tools/shaddai-connection-proof.js        # live, read-only RPC
 ```
 
