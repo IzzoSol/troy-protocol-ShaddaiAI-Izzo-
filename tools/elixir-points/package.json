@@ -1,0 +1,1 @@
+{"description":"Elixir paper-only points accrual and Merkle-style distribution planners for the Elysium remake loop. No transfers, no signing, no entitlement claims.","name":"elixir-points-merkle-paper-planners","private":true,"scripts":{"example":"node examples/example.js","test":"node --test test/*.test.js"},"type":"module","version":"0.1.0"}

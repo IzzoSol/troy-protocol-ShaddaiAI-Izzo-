@@ -1,0 +1,1 @@
+{"description":"Elixir SIM paper simulators: bonding-curve graduation + LBP weight-decay launch planners. No keys, no signing, no launch execution.","engines":{"node":">=18"},"name":"elixir-launch-curves","private":true,"scripts":{"demo":"node examples/demo.js","test":"node --test test/bonding-curve.test.js test/lbp.test.js"},"version":"0.1.0"}

@@ -12,7 +12,7 @@ function isFiniteNumber(value) {
 }
 
 function parseTime(value) {
-  if (!value) return null;
+  if (typeof value !== 'string' || value.length === 0) return null;
   const t = Date.parse(value);
   return Number.isFinite(t) ? t : null;
 }
@@ -22,7 +22,7 @@ function finding(name, pass, detail, severity) {
 }
 
 function deviationBps(a, b) {
-  if (!isFiniteNumber(a) || !isFiniteNumber(b) || b <= 0) return null;
+  if (!isFiniteNumber(a) || !isFiniteNumber(b) || a <= 0 || b <= 0) return null;
   return Math.abs(a - b) / b * 10000;
 }
 
@@ -31,10 +31,18 @@ function assessOracleFreshness(args) {
   const spot = a.spot || {};
   const twap = a.twap || {};
   const second = a.secondSource || {};
-  const now = parseTime(a.now) || Date.now();
-  const maxAgeMs = isFiniteNumber(a.maxAgeMs) ? a.maxAgeMs : 60_000;
-  const maxDeviationBps = isFiniteNumber(a.maxDeviationBps) ? a.maxDeviationBps : 50;
+  const nowParsed = parseTime(a.now);
+  const now = nowParsed != null ? nowParsed : Date.now();
+  const limitsKnown = (a.maxAgeMs === undefined || (isFiniteNumber(a.maxAgeMs) && a.maxAgeMs >= 0))
+    && (a.maxDeviationBps === undefined || (isFiniteNumber(a.maxDeviationBps) && a.maxDeviationBps >= 0));
+  const maxAgeMs = isFiniteNumber(a.maxAgeMs) && a.maxAgeMs >= 0 ? a.maxAgeMs : 60_000;
+  const maxDeviationBps = isFiniteNumber(a.maxDeviationBps) && a.maxDeviationBps >= 0 ? a.maxDeviationBps : 50;
   const findings = [];
+
+  findings.push(finding('now-known', a.now === undefined || nowParsed != null,
+    a.now === undefined || nowParsed != null ? 'Evaluation time known.' : 'Evaluation time unparseable; fail closed.'));
+  findings.push(finding('limits-known', limitsKnown,
+    limitsKnown ? 'Age and deviation limits known.' : 'A limit is present but invalid; fail closed instead of defaulting.'));
 
   findings.push(finding('spot-price-known', isFiniteNumber(spot.price) && spot.price > 0,
     isFiniteNumber(spot.price) ? 'Spot oracle price ' + spot.price + '.' : 'Spot oracle price unknown; fail closed.'));
@@ -48,6 +56,13 @@ function assessOracleFreshness(args) {
     isFiniteNumber(twap.price) ? 'TWAP price ' + twap.price + '.' : 'TWAP price unknown; fail closed.'));
   findings.push(finding('twap-window-known', isFiniteNumber(twap.windowSeconds) && twap.windowSeconds > 0,
     isFiniteNumber(twap.windowSeconds) ? 'TWAP window ' + twap.windowSeconds + 's.' : 'TWAP window missing; TWAP meaning unproven.'));
+  // A TWAP/second-source timestamp, when supplied, is graded: a stale
+  // corroborating read must not corroborate by coincidence.
+  if (twap.asOf !== undefined) {
+    const twapAsOf = parseTime(twap.asOf);
+    findings.push(finding('twap-fresh', twapAsOf != null && twapAsOf <= now && now - twapAsOf <= maxAgeMs,
+      twapAsOf == null ? 'TWAP timestamp unparseable; freshness unproven.' : 'TWAP age ' + Math.max(0, now - twapAsOf) + ' ms (max ' + maxAgeMs + ').'));
+  }
   const spotVsTwap = deviationBps(spot.price, twap.price);
   findings.push(finding('spot-twap-agree', spotVsTwap != null && spotVsTwap <= maxDeviationBps,
     spotVsTwap == null ? 'Spot/TWAP deviation cannot be computed; fail closed.'
@@ -55,6 +70,11 @@ function assessOracleFreshness(args) {
 
   findings.push(finding('second-source-known', isFiniteNumber(second.price) && second.price > 0,
     isFiniteNumber(second.price) ? 'Second source price ' + second.price + '.' : 'Second source unknown; single-source price is not corroborated.'));
+  if (second.asOf !== undefined) {
+    const secondAsOf = parseTime(second.asOf);
+    findings.push(finding('second-source-fresh', secondAsOf != null && secondAsOf <= now && now - secondAsOf <= maxAgeMs,
+      secondAsOf == null ? 'Second-source timestamp unparseable; freshness unproven.' : 'Second-source age ' + Math.max(0, now - secondAsOf) + ' ms (max ' + maxAgeMs + ').'));
+  }
   const spotVsSecond = deviationBps(spot.price, second.price);
   findings.push(finding('spot-second-agree', spotVsSecond != null && spotVsSecond <= maxDeviationBps,
     spotVsSecond == null ? 'Spot/second deviation cannot be computed; fail closed.'

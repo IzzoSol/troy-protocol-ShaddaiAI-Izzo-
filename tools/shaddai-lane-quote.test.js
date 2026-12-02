@@ -61,6 +61,21 @@ check('missing fees fail closed', () => {
   assert.ok(r.blockers.includes('agent-fee-known'));
 });
 
+check('implausible pips above 100 percent fail closed', () => {
+  const r = assessLaneQuote({ amountUsd: 1000, poolConfig: { baseFeePips: 2000000, agentFeePips: 1000000, proven: true } });
+  assert.strictEqual(r.ok, false);
+  assert.strictEqual(r.status, 'unknown');
+  assert.ok(r.blockers.includes('base-fee-known'));
+  assert.strictEqual(r.publicFeeUsd, null);
+});
+
+check('fractional pips fail closed', () => {
+  const r = assessLaneQuote({ amountUsd: 1000, poolConfig: { baseFeePips: 3000.5, agentFeePips: 1500.25, proven: true } });
+  assert.strictEqual(r.ok, false);
+  assert.ok(r.blockers.includes('base-fee-known'));
+  assert.ok(r.blockers.includes('agent-fee-known'));
+});
+
 check('execution label stays none', () => {
   const r = assessLaneQuote({ amountUsd: 1000, poolConfig: proven });
   assert.ok(r.execution.startsWith('none'));
@@ -71,6 +86,13 @@ check('large trade scales linearly', () => {
   const r = assessLaneQuote({ amountUsd: 250000, poolConfig: proven });
   assert.strictEqual(r.mandateFeeUsd, 375);
   assert.strictEqual(r.publicFeeUsd, 750);
+});
+
+check('overflow-sized trade fails closed instead of quoting Infinity', () => {
+  const r = assessLaneQuote({ amountUsd: 1e308, poolConfig: { baseFeePips: 1000000, agentFeePips: 500000, proven: true } });
+  assert.strictEqual(r.ok, false);
+  assert.ok(r.blockers.includes('fees-finite'));
+  assert.strictEqual(r.mandateFeeUsd, null);
 });
 
 console.log('\n' + passed + ' passed, 0 failed');

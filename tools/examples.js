@@ -107,3 +107,55 @@ const lane = assessLaneEligibility({
   action: { kind: 'swap', amountUsd: 250 },
 });
 console.log('lane eligibility:', lane.status, '| remaining budget $' + lane.remainingBudgetUsd);
+
+// 11. Lane fee comparison: how the saving scales, and which pool is cheapest.
+const { assessLaneFeeCompare, rankLanePools } = require('./shaddai-lane-fee-compare');
+const compare = assessLaneFeeCompare({
+  amountsUsd: [100, 1000, 10000],
+  poolConfig: { baseFeePips: 3000, agentFeePips: 1500, proven: true },
+});
+console.log('lane fee compare:', compare.status, '| total saving $' + compare.totals.savingUsd, 'across', compare.rows.length, 'sizes');
+const ranking = rankLanePools({
+  amountUsd: 10000,
+  pools: [
+    { id: 'pool-b', baseFeePips: 3000, agentFeePips: 2000, proven: true },
+    { id: 'pool-a', baseFeePips: 3000, agentFeePips: 1500, proven: true },
+  ],
+});
+console.log('lane pool ranking:', ranking.status, '| cheapest:', ranking.cheapestPoolId);
+
+// 12. TWAP window: the average is quoted only when the window is covered.
+const { assessTwapWindow } = require('./shaddai-twap-window');
+const windowRead = assessTwapWindow({
+  nowSeconds: 10000,
+  windowSeconds: 3600,
+  observations: [
+    { price: 100, timestampSeconds: 6400 }, { price: 102, timestampSeconds: 7000 },
+    { price: 104, timestampSeconds: 7600 }, { price: 106, timestampSeconds: 8200 },
+    { price: 108, timestampSeconds: 8800 }, { price: 110, timestampSeconds: 9400 },
+    { price: 110, timestampSeconds: 10000 },
+  ],
+});
+console.log('twap window:', windowRead.status, '| TWAP', windowRead.twapPrice, '| coverage', windowRead.coverageBps, 'bps');
+
+// 13. Code presence: LIVE is earned with a block anchor and a fresh timestamp.
+const { assessCodePresence } = require('./shaddai-code-presence');
+const presence = assessCodePresence({
+  chainId: 99901, block: 14794725, source: 'live-rpc',
+  checkedAt: now, now,
+  contracts: [
+    { name: 'AgentLaneHook', address: '0x6f043507729D617c78235dE20Bd4812b44be5E46', codeHex: '0x60016002', expectedBytes: 4 },
+  ],
+});
+console.log('code presence:', presence.status, '| label:', presence.label);
+
+// 14. Freshness grade: the worst required read sets the bundle grade.
+const { assessFreshnessGrade } = require('./shaddai-freshness-grade');
+const grade = assessFreshnessGrade({
+  now,
+  reads: [
+    { name: 'oracle', asOf: now, block: 14794725 },
+    { name: 'twap', asOf: now, block: 14794720 },
+  ],
+});
+console.log('freshness grade:', grade.status, '| grade:', grade.overallGrade, '| score:', grade.score);

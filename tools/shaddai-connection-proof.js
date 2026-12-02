@@ -21,7 +21,19 @@ async function rpc(url, method, params) {
 
 function byteLength(hex) {
   if (!hex || hex === '0x') return 0;
+  if (!/^0x([0-9a-fA-F]{2})+$/.test(hex)) return 0;
   return (hex.length - 2) / 2;
+}
+
+// A proof passes only when the chain matches, the address book is
+// consistent, and every checked contract still has code of the
+// expected size — present-but-resized code is a changed deployment.
+function proofPassed(proof) {
+  if (!proof || proof.chainIdMatches99901 !== true) return false;
+  if (!proof.addressBook || proof.addressBook.ok !== true) return false;
+  const entries = Object.values(proof.bytecode || {});
+  if (entries.length === 0) return false;
+  return entries.every((x) => x.present === true && x.matchesExpectedBytes === true);
 }
 
 async function main() {
@@ -37,6 +49,7 @@ async function main() {
       bytes: byteLength(code),
       expectedBytesFrom2026_12_01: verified.bytecodeCheckedViaEthGetCode[name],
       present: byteLength(code) > 0,
+      matchesExpectedBytes: byteLength(code) === verified.bytecodeCheckedViaEthGetCode[name],
     };
   }
   const proof = {
@@ -66,12 +79,16 @@ async function main() {
   fs.mkdirSync(path.dirname(out), { recursive: true });
   fs.writeFileSync(out, JSON.stringify(proof, null, 2) + '\n');
   console.log(JSON.stringify(proof, null, 2));
-  if (!proof.chainIdMatches99901 || !addressBook.ok || Object.values(bytecode).some((x) => !x.present)) {
+  if (!proofPassed(proof)) {
     process.exit(1);
   }
 }
 
-main().catch((err) => {
-  console.error(err && err.stack ? err.stack : String(err));
-  process.exit(1);
-});
+if (require.main === module) {
+  main().catch((err) => {
+    console.error(err && err.stack ? err.stack : String(err));
+    process.exit(1);
+  });
+}
+
+module.exports = { byteLength, proofPassed };

@@ -75,16 +75,22 @@ function topic(sig) { return '0x' + keccak256(sig).toString('hex'); }
 
 // ------------------------------------------------------------------- ABI
 function word(value) { // uint256 word from BigInt/number
-  return BigInt(value).toString(16).padStart(64, '0');
+  const v = BigInt(value);
+  if (v < 0n || v >= (1n << 256n)) throw new Error('uint256 out of range: ' + value);
+  return v.toString(16).padStart(64, '0');
 }
 function encodeCall(sig, args) {
   // args: [{t:'uint'|'address'|'bytes32'|'bool', v}]
   let data = selector(sig).slice(2);
   for (const a of args || []) {
     if (a.t === 'uint') data += word(a.v);
-    else if (a.t === 'address') data += String(a.v).toLowerCase().replace(/^0x/, '').padStart(64, '0');
-    else if (a.t === 'bytes32') data += String(a.v).toLowerCase().replace(/^0x/, '').padStart(64, '0');
-    else if (a.t === 'bool') data += word(a.v ? 1 : 0);
+    else if (a.t === 'address') {
+      if (!/^0x[0-9a-fA-F]{40}$/.test(String(a.v))) throw new Error('invalid address arg: ' + a.v);
+      data += String(a.v).toLowerCase().replace(/^0x/, '').padStart(64, '0');
+    } else if (a.t === 'bytes32') {
+      if (!/^0x[0-9a-fA-F]{64}$/.test(String(a.v))) throw new Error('invalid bytes32 arg: ' + a.v);
+      data += String(a.v).toLowerCase().replace(/^0x/, '').padStart(64, '0');
+    } else if (a.t === 'bool') data += word(a.v ? 1 : 0);
     else throw new Error('unsupported arg type ' + a.t);
   }
   return '0x' + data;
@@ -101,12 +107,20 @@ function decInt(w) {
   return v >= (1n << 255n) ? v - (1n << 256n) : v;
 }
 function decAddr(w) { return '0x' + w.slice(24).toLowerCase(); }
-function decBool(w) { return BigInt('0x' + w) !== 0n; }
+function decBool(w) {
+  const v = BigInt('0x' + w);
+  if (v > 1n) throw new Error('invalid bool word: ' + w);
+  return v !== 0n;
+}
 function decAddressArray(hex) {
   const ws = words(hex);
-  if (ws.length < 2) return [];
-  const off = Number(decUint(ws[0])) / 32;
+  if (ws.length < 2) throw new Error('address array returndata too short');
+  const offRaw = decUint(ws[0]);
+  if (offRaw % 32n !== 0n) throw new Error('address array offset not word-aligned');
+  const off = Number(offRaw / 32n);
+  if (off < 1 || off >= ws.length) throw new Error('address array offset out of range');
   const len = Number(decUint(ws[off]));
+  if (!Number.isFinite(len) || off + 1 + len > ws.length) throw new Error('address array length exceeds returndata');
   const out = [];
   for (let i = 0; i < len; i++) out.push(decAddr(ws[off + 1 + i]));
   return out;
@@ -151,6 +165,9 @@ async function call(rpc, to, sig, args, blockTag) {
   const data = encodeCall(sig, args);
   const result = await rpc('eth_call', [{ to, data }, blockTag]);
   if (!result || result === '0x') throw new Error(sig + ' returned empty data');
+  // Every return read here is ABI words: reject truncated or non-hex
+  // returndata instead of decoding a partial word as if it were whole.
+  if (!/^0x([0-9a-fA-F]{64})+$/.test(result)) throw new Error(sig + ' returned malformed data');
   return result;
 }
 
@@ -274,9 +291,13 @@ async function verifyPriceHistory(rpc, book, blockTag, oracleSec, latestBlock) {
     check(sec, 'twap-nonzero', twap > 0n, 'twap(' + window + 's) = ' + twap.toString() + ' (1e8 USD)');
     if (oracleSec && oracleSec.values.hypeOraclePx1e8) {
       const oraclePx = BigInt(oracleSec.values.hypeOraclePx1e8);
-      const diffBps = oraclePx > 0n ? Number(((twap > oraclePx ? twap - oraclePx : oraclePx - twap) * 10000n) / oraclePx) : Infinity;
+      const diff = twap > oraclePx ? twap - oraclePx : oraclePx - twap;
+      const diffBps = oraclePx > 0n ? Number((diff * 10000n) / oraclePx) : Infinity;
       sec.values.twapVsOracleBps = diffBps;
-      check(sec, 'twap-near-oracle', diffBps <= 500, 'TWAP vs live oracle differs by ' + diffBps + ' bps (tolerance 500)');
+      // Exact comparison: integer-divided bps would floor 500.9 bps
+      // to 500 and pass a deviation the tolerance actually excludes.
+      const withinTolerance = oraclePx > 0n && diff * 10000n <= 500n * oraclePx;
+      check(sec, 'twap-near-oracle', withinTolerance, 'TWAP vs live oracle differs by ' + diffBps + ' bps (tolerance 500)');
     }
   } catch (e) {
     check(sec, 'pricehistory-roundtrip', false, 'read failed: ' + e.message);
@@ -413,6 +434,10 @@ async function verifyLane(rpc, book, blockTag, latestBlock, mandateSec) {
     check(sec, 'lane-config-decodes', cfgWs.length >= 10 && cfg.baseFeePips > 0, 'configs(poolId) = ' + JSON.stringify(cfg));
     check(sec, 'agent-fee-not-above-base', cfg.agentFeePips <= cfg.baseFeePips && cfg.agentFeePips > 0,
       'agentFee ' + cfg.agentFeePips + ' pips vs baseFee ' + cfg.baseFeePips + ' pips');
+    check(sec, 'base-fee-within-max-fee', cfg.maxFeePips > 0 && cfg.baseFeePips <= cfg.maxFeePips,
+      'baseFee ' + cfg.baseFeePips + ' pips vs maxFee ' + cfg.maxFeePips + ' pips');
+    check(sec, 'lane-fees-within-100pct', cfg.baseFeePips <= 1_000_000 && cfg.agentFeePips <= 1_000_000,
+      'lane fees must not exceed 1,000,000 pips (100% of notional): base ' + cfg.baseFeePips + ', agent ' + cfg.agentFeePips);
     sec.values.quoteExample = {
       amountUsd: 1000,
       mandateFeeUsd: (1000 * cfg.agentFeePips) / 1e6,
@@ -444,6 +469,8 @@ async function runVerification(rpc, book) {
     result.sections.oracle = section('oracle-price');
     check(result.sections.oracle, 'chain-id', false, 'chainId ' + chainId + ' != 99901');
     finish(result.sections.oracle);
+    result.proven = [];
+    result.notProven = ['oracle-price', 'pricehistory-twap', 'mandate-account', 'agent-lane-quote', 'any execution path'];
     return result;
   }
   result.sections.oracle = await verifyOracle(rpc, book, blockTag);
@@ -465,7 +492,10 @@ async function main() {
   fs.mkdirSync(path.dirname(out), { recursive: true });
   fs.writeFileSync(out, JSON.stringify(result, null, 2) + '\n');
   console.log(JSON.stringify(result, null, 2));
-  if (!result.chainIdMatches99901) process.exit(1);
+  // The evidence file is written either way, but the exit code must
+  // not read as success while any link is still unknown.
+  const anyUnproven = Object.values(result.sections).some((s) => s.status !== 'proven');
+  if (!result.chainIdMatches99901 || anyUnproven) process.exit(1);
 }
 
 if (require.main === module) {

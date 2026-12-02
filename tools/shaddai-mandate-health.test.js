@@ -104,10 +104,67 @@ check('bad address book fails closed', () => {
   assert.ok(r.blockers.includes('address-hermesHook'));
 });
 
+check('overspent mandate is not paper-ready', () => {
+  const r = assessMandateHealth({ mandate: { ...MANDATE, spentTodayUsd: 9999 }, oracle: ORACLE, now: NOW });
+  assert.strictEqual(r.ok, false);
+  assert.ok(r.blockers.includes('spent-within-per-day-cap'));
+});
+
+check('negative drawdown and over-100 halt fail closed', () => {
+  assert.strictEqual(assessMandateHealth({ mandate: { ...MANDATE, drawdownPct: -50 }, oracle: ORACLE, now: NOW }).ok, false);
+  assert.strictEqual(assessMandateHealth({ mandate: { ...MANDATE, drawdownHaltPct: 150, drawdownPct: 99 }, oracle: ORACLE, now: NOW }).ok, false);
+});
+
+check('non-numeric paper amount fails closed', () => {
+  assert.strictEqual(assessPaperIntentReadiness({ mandate: MANDATE, oracle: ORACLE, intent: { ...INTENT, amountUsd: '50' }, now: NOW }).ok, false);
+  assert.strictEqual(assessPaperIntentReadiness({ mandate: MANDATE, oracle: ORACLE, intent: { ...INTENT, amountUsd: true }, now: NOW }).ok, false);
+});
+
+check('zero expected price fails closed', () => {
+  const r = assessPaperIntentReadiness({ mandate: MANDATE, oracle: ORACLE, intent: { ...INTENT, expectedPrice: 0 }, now: NOW });
+  assert.strictEqual(r.ok, false);
+  assert.ok(r.blockers.includes('intent-slippage-within-limit'));
+});
+
+check('zero-address book fails closed', () => {
+  const zero = '0x' + '0'.repeat(40);
+  const addresses = {};
+  for (const n of ['hermesHook', 'poseidonFeed', 'poseidonHook', 'wallsLocker', 'priceHistory', 'poseidonFeedReader', 'mandateFactory', 'agentLaneHook', 'poolManager']) addresses[n] = zero;
+  const r = validateAddressBook({ chainId: 99901, addresses, bytecodeCheckedViaEthGetCode: { hermesHook: 0 } });
+  assert.strictEqual(r.ok, false);
+  assert.ok(r.blockers.includes('address-hermesHook'));
+  assert.ok(r.blockers.includes('addresses-distinct'));
+});
+
 check('outputs carry no execution path', () => {
   const r = assessPaperIntentReadiness({ mandate: MANDATE, oracle: ORACLE, intent: INTENT, now: NOW });
   assert.match(r.execution, /no execution path/);
   assert.strictEqual(r.label, 'SIM');
+});
+
+check('epoch evaluation time is honored, not replaced by wall clock', () => {
+  const r = assessMandateHealth({ mandate: MANDATE, oracle: ORACLE, now: '1970-01-01T00:00:00.000Z' });
+  assert.strictEqual(r.checkedAt, '1970-01-01T00:00:00.000Z');
+  assert.strictEqual(r.ok, false);
+});
+
+check('unparseable evaluation time fails closed', () => {
+  const r = assessMandateHealth({ mandate: MANDATE, oracle: { price: 100, asOf: new Date().toISOString() }, now: 'garbage' });
+  assert.strictEqual(r.ok, false);
+  assert.ok(r.blockers.includes('now-known'));
+});
+
+check('non-string owner and pool entries fail closed', () => {
+  const r = assessMandateHealth({ mandate: { ...MANDATE, owner: 123, allowedPools: [null] }, oracle: ORACLE, now: NOW });
+  assert.strictEqual(r.ok, false);
+  assert.ok(r.blockers.includes('owner-present'));
+  assert.ok(r.blockers.includes('pool-allowlist-present'));
+});
+
+check('NaN oracle age limit fails closed instead of defaulting', () => {
+  const r = assessMandateHealth({ mandate: MANDATE, oracle: ORACLE, now: NOW, maxOracleAgeMs: NaN });
+  assert.strictEqual(r.ok, false);
+  assert.ok(r.blockers.includes('oracle-age-limit-known'));
 });
 
 console.log('\nshaddai mandate-health tests: ' + pass + ' passed, 0 failed');

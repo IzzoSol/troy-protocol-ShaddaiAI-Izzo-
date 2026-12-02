@@ -20,9 +20,13 @@ function isFiniteNumber(value) {
 }
 
 function parseTime(value) {
-  if (!value) return null;
+  if (typeof value !== 'string' || value.length === 0) return null;
   const t = Date.parse(value);
   return Number.isFinite(t) ? t : null;
+}
+
+function isNonEmptyString(value) {
+  return typeof value === 'string' && value.length > 0;
 }
 
 function finding(name, pass, detail, severity) {
@@ -33,17 +37,24 @@ function assessMandateHealth(args) {
   const a = args || {};
   const mandate = a.mandate || {};
   const oracle = a.oracle || {};
-  const now = parseTime(a.now) || Date.now();
+  const nowParsed = parseTime(a.now);
+  const now = nowParsed != null ? nowParsed : Date.now();
   const findings = [];
 
-  findings.push(finding('owner-present', !!mandate.owner,
-    mandate.owner ? 'Mandate owner reference present.' : 'Mandate owner reference missing; fail closed.'));
-  findings.push(finding('agent-present', !!mandate.agent,
-    mandate.agent ? 'Mandate agent reference present.' : 'Mandate agent reference missing; fail closed.'));
-  findings.push(finding('pool-allowlist-present', Array.isArray(mandate.allowedPools) && mandate.allowedPools.length > 0,
-    Array.isArray(mandate.allowedPools) && mandate.allowedPools.length > 0
+  // An explicit but unparseable `now` must fail closed, never silently
+  // fall back to the wall clock (which could judge stale data fresh).
+  findings.push(finding('now-known', a.now === undefined || nowParsed != null,
+    a.now === undefined || nowParsed != null ? 'Evaluation time known.' : 'Evaluation time unparseable; fail closed.'));
+  findings.push(finding('owner-present', isNonEmptyString(mandate.owner),
+    isNonEmptyString(mandate.owner) ? 'Mandate owner reference present.' : 'Mandate owner reference missing or not a string; fail closed.'));
+  findings.push(finding('agent-present', isNonEmptyString(mandate.agent),
+    isNonEmptyString(mandate.agent) ? 'Mandate agent reference present.' : 'Mandate agent reference missing or not a string; fail closed.'));
+  const poolsValid = Array.isArray(mandate.allowedPools) && mandate.allowedPools.length > 0
+    && mandate.allowedPools.every(isNonEmptyString);
+  findings.push(finding('pool-allowlist-present', poolsValid,
+    poolsValid
       ? 'Allowed pools: ' + mandate.allowedPools.join(', ') + '.'
-      : 'Allowed-pool list missing or empty; no paper intent may proceed.'));
+      : 'Allowed-pool list missing, empty, or holds non-string entries; no paper intent may proceed.'));
   findings.push(finding('per-trade-cap-set', isFiniteNumber(mandate.perTradeCapUsd) && mandate.perTradeCapUsd > 0,
     isFiniteNumber(mandate.perTradeCapUsd) ? 'Per-trade cap $' + mandate.perTradeCapUsd + '.' : 'Per-trade cap missing; fail closed.'));
   findings.push(finding('per-day-cap-set', isFiniteNumber(mandate.perDayCapUsd) && mandate.perDayCapUsd > 0,
@@ -53,12 +64,15 @@ function assessMandateHealth(args) {
     'Per-day cap must be greater than or equal to per-trade cap.'));
   findings.push(finding('spent-today-known', isFiniteNumber(mandate.spentTodayUsd) && mandate.spentTodayUsd >= 0,
     isFiniteNumber(mandate.spentTodayUsd) ? 'Spent today $' + mandate.spentTodayUsd + '.' : 'Spent-today amount unknown; daily-cap proof is incomplete.'));
-  findings.push(finding('slippage-limit-set', isFiniteNumber(mandate.maxSlippageBps) && mandate.maxSlippageBps >= 0,
+  findings.push(finding('spent-within-per-day-cap',
+    isFiniteNumber(mandate.spentTodayUsd) && isFiniteNumber(mandate.perDayCapUsd) && mandate.spentTodayUsd <= mandate.perDayCapUsd,
+    'Spent today must not already exceed the per-day cap.'));
+  findings.push(finding('slippage-limit-set', isFiniteNumber(mandate.maxSlippageBps) && mandate.maxSlippageBps >= 0 && mandate.maxSlippageBps <= 10000,
     isFiniteNumber(mandate.maxSlippageBps) ? 'Max slippage ' + mandate.maxSlippageBps + ' bps.' : 'Slippage limit missing; fail closed.'));
-  findings.push(finding('drawdown-halt-set', isFiniteNumber(mandate.drawdownHaltPct) && mandate.drawdownHaltPct > 0,
+  findings.push(finding('drawdown-halt-set', isFiniteNumber(mandate.drawdownHaltPct) && mandate.drawdownHaltPct > 0 && mandate.drawdownHaltPct <= 100,
     isFiniteNumber(mandate.drawdownHaltPct) ? 'Drawdown halt at ' + mandate.drawdownHaltPct + '%.' : 'Drawdown halt missing; fail closed.'));
   findings.push(finding('drawdown-below-halt',
-    isFiniteNumber(mandate.drawdownPct) && isFiniteNumber(mandate.drawdownHaltPct) && mandate.drawdownPct < mandate.drawdownHaltPct,
+    isFiniteNumber(mandate.drawdownPct) && mandate.drawdownPct >= 0 && isFiniteNumber(mandate.drawdownHaltPct) && mandate.drawdownPct < mandate.drawdownHaltPct,
     isFiniteNumber(mandate.drawdownPct)
       ? 'Current drawdown ' + mandate.drawdownPct + '% vs halt ' + mandate.drawdownHaltPct + '%.'
       : 'Current drawdown unknown; fail closed.'));
@@ -70,7 +84,11 @@ function assessMandateHealth(args) {
   findings.push(finding('oracle-price-known', isFiniteNumber(oracle.price) && oracle.price > 0,
     isFiniteNumber(oracle.price) ? 'Oracle reference price ' + oracle.price + '.' : 'Oracle price unknown; slippage cannot be proven.'));
   const oracleAsOf = parseTime(oracle.asOf);
-  const maxOracleAgeMs = isFiniteNumber(a.maxOracleAgeMs) ? a.maxOracleAgeMs : 60_000;
+  const ageLimitKnown = a.maxOracleAgeMs === undefined
+    || (isFiniteNumber(a.maxOracleAgeMs) && a.maxOracleAgeMs >= 0);
+  findings.push(finding('oracle-age-limit-known', ageLimitKnown,
+    ageLimitKnown ? 'Oracle age limit known.' : 'Oracle age limit present but invalid; fail closed instead of defaulting.'));
+  const maxOracleAgeMs = isFiniteNumber(a.maxOracleAgeMs) && a.maxOracleAgeMs >= 0 ? a.maxOracleAgeMs : 60_000;
   findings.push(finding('oracle-fresh', oracleAsOf != null && now - oracleAsOf <= maxOracleAgeMs && oracleAsOf <= now,
     oracleAsOf == null ? 'Oracle timestamp missing; freshness unproven.' : 'Oracle age ' + Math.max(0, now - oracleAsOf) + ' ms.'));
 
@@ -91,7 +109,7 @@ function assessPaperIntentReadiness(args) {
   const health = assessMandateHealth(a);
   const intent = a.intent || {};
   const mandate = a.mandate || {};
-  const amount = Number(intent.amountUsd || 0);
+  const amount = intent.amountUsd;
   const findings = [...health.findings];
 
   findings.push(finding('intent-is-trade', intent.kind === 'trade',
@@ -103,11 +121,11 @@ function assessPaperIntentReadiness(args) {
   findings.push(finding('intent-within-per-trade-cap', isFiniteNumber(mandate.perTradeCapUsd) && amount > 0 && amount <= mandate.perTradeCapUsd,
     'Paper amount must not exceed the per-trade cap.'));
   findings.push(finding('intent-within-per-day-cap',
-    isFiniteNumber(mandate.perDayCapUsd) && isFiniteNumber(mandate.spentTodayUsd) && mandate.spentTodayUsd + amount <= mandate.perDayCapUsd,
+    isFiniteNumber(mandate.perDayCapUsd) && isFiniteNumber(mandate.spentTodayUsd) && isFiniteNumber(amount) && mandate.spentTodayUsd + amount <= mandate.perDayCapUsd,
     'Spent today plus paper amount must not exceed the per-day cap.'));
 
   let slippageBps = null;
-  if (isFiniteNumber(a.oracle && a.oracle.price) && a.oracle.price > 0 && isFiniteNumber(intent.expectedPrice)) {
+  if (isFiniteNumber(a.oracle && a.oracle.price) && a.oracle.price > 0 && isFiniteNumber(intent.expectedPrice) && intent.expectedPrice > 0) {
     slippageBps = Math.abs(intent.expectedPrice - a.oracle.price) / a.oracle.price * 10000;
   }
   findings.push(finding('intent-slippage-within-limit',
@@ -135,9 +153,13 @@ function validateAddressBook(addressBook) {
     'Elysium chain ID must be 99901.'));
   const names = ['hermesHook', 'poseidonFeed', 'poseidonHook', 'wallsLocker', 'priceHistory', 'poseidonFeedReader', 'mandateFactory', 'agentLaneHook', 'poolManager'];
   for (const name of names) {
-    findings.push(finding('address-' + name, ADDRESS_RE.test(addresses[name] || ''),
-      name + ' must be a 20-byte hex address.'));
+    findings.push(finding('address-' + name,
+      ADDRESS_RE.test(addresses[name] || '') && !/^0x0+$/.test(addresses[name] || ''),
+      name + ' must be a non-zero 20-byte hex address.'));
   }
+  const lowered = names.map((n) => String(addresses[n] || '').toLowerCase());
+  findings.push(finding('addresses-distinct', new Set(lowered).size === names.length,
+    'Each address-book entry must name a distinct contract.'));
   const checked = book.bytecodeChecked || Object.keys(book.bytecodeCheckedViaEthGetCode || {});
   findings.push(finding('bytecode-checked-subset-known', Array.isArray(checked) && checked.length > 0 && checked.every((n) => names.includes(n)),
     'Bytecode-checked entries must name known address-book entries.'));

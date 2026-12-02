@@ -56,7 +56,7 @@ function cannedRpc(overrides) {
     const S = (sig) => selector(sig);
     if (o.revertOn && sel === S(o.revertOn)) throw new Error('eth_call RPC error: execution reverted');
     if (sel === S('maxAge()')) return '0x' + w(30);
-    if (sel === S('oraclePx(uint32)')) return '0x' + w(px);
+    if (sel === S('oraclePx(uint32)')) return o.malformedOraclePx ? '0x' + w(px) + 'abcd' : '0x' + w(px);
     if (sel === S('markPx(uint32)')) return '0x' + w(px + 100000n);
     if (sel === S('fresh(uint32)')) return '0x' + w(1);
     if (sel === S('ticks(uint32)')) return '0x' + w(px + 100000n) + w(px) + w(1000) + w(2000) + w(NOW - 5);
@@ -75,7 +75,7 @@ function cannedRpc(overrides) {
     if (sel === S('latestPrice(bytes32)')) return '0x' + w(px) + w(NOW - 10);
     if (sel === S('age(bytes32)')) return '0x' + w(10);
     if (sel === S('oldestTimestamp(bytes32)')) return '0x' + w(NOW - 7200);
-    if (sel === S('twap(bytes32,uint32)')) return '0x' + w(px + 500000n);
+    if (sel === S('twap(bytes32,uint32)')) return '0x' + w(o.twapPx !== undefined ? o.twapPx : px + 500000n);
     if (sel === S('feeBps()')) return '0x' + w(0);
     if (sel === S('treasury()')) return '0x' + aw('0x0000000000000000000000000000000000000000');
     if (sel === S('isAccount(address)')) return '0x' + w(1);
@@ -169,6 +169,35 @@ function cannedRpc(overrides) {
     const r = await runVerification(rpc, BOOK);
     assert.strictEqual(r.chainIdMatches99901, false);
     assert.strictEqual(r.sections.oracle.status, 'unknown');
+    assert.deepStrictEqual(r.proven, []);
+    assert.ok(r.notProven.includes('oracle-price'));
+    assert.ok(r.notProven.includes('any execution path'));
+  });
+  await t('encodeCall rejects out-of-range args', () => {
+    assert.throws(() => encodeCall('f(uint32)', [{ t: 'uint', v: -1 }]));
+    assert.throws(() => encodeCall('f(address)', [{ t: 'address', v: '0x123' }]));
+    assert.throws(() => encodeCall('f(bytes32)', [{ t: 'bytes32', v: '0x1234' }]));
+  });
+  await t('bool word above 1 is rejected', () => {
+    assert.throws(() => decBool(w(2)));
+    assert.strictEqual(decBool(w(0)), false);
+  });
+  await t('malformed address array is rejected', () => {
+    assert.throws(() => decAddressArray('0x' + w(1) + w(0)));
+    assert.throws(() => decAddressArray('0x' + w(32) + w(5) + aw(ACCOUNT)));
+    assert.throws(() => decAddressArray('0x' + w(32)));
+  });
+  await t('truncated returndata fails the oracle link closed', async () => {
+    const r = await runVerification(cannedRpc({ malformedOraclePx: true }), BOOK);
+    assert.strictEqual(r.sections.oracle.status, 'unknown');
+  });
+  await t('TWAP tolerance boundary is exact, not floored', async () => {
+    // 500.4 bps of deviation floors to 500 in integer bps but must fail.
+    const r = await runVerification(cannedRpc({ twapPx: 250000000n + 12510000n }), BOOK);
+    assert.strictEqual(r.sections.priceHistory.values.twapVsOracleBps, 500);
+    assert.strictEqual(r.sections.priceHistory.status, 'unknown');
+    const exact = await runVerification(cannedRpc({ twapPx: 250000000n + 12500000n }), BOOK);
+    assert.strictEqual(exact.sections.priceHistory.status, 'proven');
   });
   console.log(passed + ' passed, 0 failed');
 })().catch((e) => { console.error(e && e.stack ? e.stack : e); process.exit(1); });

@@ -21,7 +21,7 @@
   (cfg.contracts || []).forEach(function (c) {
     var tr = document.createElement('tr');
     var addr = explorer ? '<a href="' + explorer + '/address/' + c.address + '">' + c.address + '</a>' : c.address;
-    tr.innerHTML = '<td>' + c.name + '</td><td>' + addr + '</td><td>' + c.role + '</td><td data-code="' + c.address + '">UNKNOWN</td>';
+    tr.innerHTML = '<td>' + c.name + '</td><td class="addr">' + addr + '</td><td>' + c.role + '</td><td class="code" data-code="' + c.address + '">UNKNOWN</td>';
     tbody.appendChild(tr);
   });
 
@@ -32,16 +32,45 @@
     ad.appendChild(p);
   });
 
+  var Laws = window.SHADDAI_ELYSIUM_LAWS;
+  var refusalLog = Laws.createRefusalLog();
+  var killSwitch = Laws.createKillSwitch();
+  var chainRead = 'unknown';
+
+  function renderRefusals() {
+    var el = document.getElementById('refusalLog');
+    if (!el) return;
+    el.textContent = refusalLog.entries.length
+      ? refusalLog.entries.map(function (e) { return '#' + e.seq + ' ' + e.at + ' ' + e.code + ' — ' + e.reason; }).join('\n')
+      : 'No refusals logged.';
+  }
+  function renderKillSwitch() {
+    var el = document.getElementById('ksState');
+    if (el) el.textContent = killSwitch.engaged ? 'ENGAGED (' + killSwitch.reason + ')' : 'clear';
+  }
+
+  function setLive(text, cls) {
+    ['liveTag', 'protoTag'].forEach(function (id) {
+      var el = document.getElementById(id);
+      if (el) { el.textContent = text; el.className = cls; }
+    });
+  }
   function refresh() {
     rpcCall('eth_chainId').then(function (hex) {
       var id = parseInt(hex, 16);
-      document.getElementById('chainId').textContent = id + (id === net.chainId ? ' ✓' : ' (MISMATCH — fail closed)');
-      document.getElementById('liveTag').textContent = 'LIVE read: ok';
-      document.getElementById('liveTag').className = 'tag ok';
+      if (id === net.chainId) {
+        chainRead = 'ok';
+        document.getElementById('chainId').textContent = id + ' ✓';
+        setLive('LIVE read: ok', 'tag ok');
+      } else {
+        chainRead = 'mismatch';
+        document.getElementById('chainId').textContent = id + ' (MISMATCH — fail closed)';
+        setLive('LIVE read: MISMATCH — fail closed', 'tag bad');
+      }
     }).catch(function () {
+      chainRead = 'unknown';
       document.getElementById('chainId').textContent = 'UNKNOWN';
-      document.getElementById('liveTag').textContent = 'LIVE read: UNKNOWN';
-      document.getElementById('liveTag').className = 'tag bad';
+      setLive('LIVE read: UNKNOWN', 'tag bad');
     });
     rpcCall('eth_blockNumber').then(function (hex) {
       document.getElementById('blockNum').textContent = parseInt(hex, 16);
@@ -56,24 +85,53 @@
   document.getElementById('refresh').addEventListener('click', refresh);
   refresh();
 
-  function fee(amt, pips) { return amt * pips * 1e-6; }
   function quote() {
     var amt = parseFloat(document.getElementById('amt').value);
     var pc = cfg.poolConfig || {};
-    if (!(amt > 0) || !(pc.baseFeePips > 0)) return;
-    var lane = fee(amt, pc.agentFeePips), pub = fee(amt, pc.baseFeePips);
-    document.getElementById('laneCost').textContent = '$' + lane.toFixed(4);
-    document.getElementById('pubCost').textContent = '$' + pub.toFixed(4);
-    document.getElementById('saving').textContent = '$' + (pub - lane).toFixed(4);
+    var laneEl = document.getElementById('laneCost'), pubEl = document.getElementById('pubCost'), savEl = document.getElementById('saving');
+    if (!(amt > 0) || !(pc.baseFeePips > 0) || !(pc.agentFeePips >= 0)) {
+      // Fail closed in the display too: an unprovable cost reads UNKNOWN,
+      // never a stale or invented number.
+      laneEl.textContent = 'UNKNOWN'; pubEl.textContent = 'UNKNOWN'; savEl.textContent = 'UNKNOWN';
+      return;
+    }
+    var lane = Laws.laneFeeUsd(amt, pc.agentFeePips), pub = Laws.laneFeeUsd(amt, pc.baseFeePips);
+    laneEl.textContent = '$' + lane.toFixed(4);
+    pubEl.textContent = '$' + pub.toFixed(4);
+    savEl.textContent = '$' + (pub - lane).toFixed(4);
   }
   document.getElementById('amt').addEventListener('input', quote); quote();
 
   document.getElementById('prep').addEventListener('click', function () {
-    var amt = parseFloat(document.getElementById('amt').value);
-    var intent = { type: 'unsigned-intent', network: netName, chainId: net.chainId, amountUsd: amt,
-      laneFeePips: (cfg.poolConfig || {}).agentFeePips, status: 'paper-prepared-awaiting-user-approval',
-      laws: { maxLeverage: 3, maxPriceImpactPct: 5, killSwitch: true, refusalLog: true, costBeforeCharge: true },
-      signing: 'user wallet only — Shaddai holds no keys', preparedAt: new Date().toISOString() };
-    document.getElementById('intentOut').textContent = JSON.stringify(intent, null, 2);
+    var result = Laws.evaluatePrepare({
+      amountUsd: parseFloat(document.getElementById('amt').value),
+      leverage: parseFloat(document.getElementById('lev').value),
+      priceImpactPct: parseFloat(document.getElementById('impact').value),
+      costAcknowledged: document.getElementById('costAck').checked === true,
+    }, {
+      killSwitchEngaged: killSwitch.engaged,
+      killSwitchReason: killSwitch.reason,
+      laneFeePips: (cfg.poolConfig || {}).agentFeePips,
+      network: netName,
+      chainId: net.chainId,
+      chainRead: chainRead,
+      log: refusalLog,
+    });
+    renderRefusals();
+    document.getElementById('intentOut').textContent = JSON.stringify(
+      result.ok ? result.intent : { status: result.status, code: result.code, reason: result.reason, refusal: result.refusal }, null, 2);
   });
+
+  document.getElementById('ksEngage').addEventListener('click', function () {
+    Laws.engageKillSwitch(killSwitch, 'engaged from dashboard');
+    renderKillSwitch();
+  });
+  document.getElementById('ksRelease').addEventListener('click', function () {
+    var r = Laws.releaseKillSwitch(killSwitch, document.getElementById('ksOwnerConfirm').checked === true, null, refusalLog);
+    if (r.ok) document.getElementById('ksOwnerConfirm').checked = false;
+    renderKillSwitch();
+    renderRefusals();
+  });
+  renderKillSwitch();
+  renderRefusals();
 })();

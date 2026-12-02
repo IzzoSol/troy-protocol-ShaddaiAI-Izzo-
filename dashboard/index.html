@@ -9,7 +9,7 @@
 .card{background:var(--panel);border:1px solid var(--line);border-radius:14px;padding:16px;box-shadow:0 0 24px #0006}
 .tag{display:inline-block;padding:2px 8px;border-radius:99px;border:1px solid var(--acc);color:var(--acc);font-size:.75rem;margin-right:6px}
 .tag.bad{border-color:var(--bad);color:var(--bad)}.tag.ok{border-color:var(--ok);color:var(--ok)}.tag.gold{border-color:var(--gold);color:var(--gold)}
-table{width:100%;border-collapse:collapse;font-size:.85rem}td,th{padding:6px;border-bottom:1px solid var(--line);text-align:left;word-break:break-all}
+.tablewrap{overflow-x:auto;-webkit-overflow-scrolling:touch}table{width:100%;min-width:640px;border-collapse:collapse;font-size:.85rem}td,th{padding:6px;border-bottom:1px solid var(--line);text-align:left}th{white-space:nowrap}td.addr{font-family:ui-monospace,monospace;font-size:.78rem;overflow-wrap:anywhere}td.code{white-space:nowrap}h2 .tag{vertical-align:middle}
 a{color:var(--acc)}button{background:var(--acc);border:0;border-radius:10px;padding:10px 16px;font-weight:700;cursor:pointer}
 input,select{background:#06202f;color:var(--txt);border:1px solid var(--line);border-radius:8px;padding:8px;width:100%}
 .small{font-size:.8rem;color:var(--mut)}pre{background:#06202f;padding:10px;border-radius:10px;overflow:auto;font-size:.8rem}
@@ -20,34 +20,44 @@ input,select{background:#06202f;color:var(--txt);border:1px solid var(--line);bo
 <p><span class="tag gold">Built by Shaddai</span><span class="tag" id="netTag">network…</span><span class="tag" id="liveTag">LIVE read: pending</span></p></div>
 
 <div class="grid">
-<section class="card"><h2>Protocol status <span class="tag">LIVE read</span></h2>
+<section class="card"><h2>Protocol status <span class="tag" id="protoTag">LIVE read: pending</span></h2>
 <p>Chain: <b id="chainId">UNKNOWN</b> · Block: <b id="blockNum">UNKNOWN</b></p>
 <p class="small">Read via JSON-RPC <code>eth_chainId</code> / <code>eth_blockNumber</code>. If the endpoint fails, this stays UNKNOWN — never faked.</p>
 <button id="refresh">Refresh reads</button></section>
 
-<section class="card"><h2>Oracle freshness</h2>
-<p>Snapshot evidence (block 14794725, 2026-12-01):</p>
+<section class="card"><h2>Oracle freshness <span class="tag gold">SNAPSHOT</span></h2>
+<p>Mainnet snapshot evidence (block 14794725, 2026-12-01):</p>
 <ul><li>Oracle price: <span class="tag ok">PROVEN</span></li>
 <li>TWAP 3600s: <span class="tag ok">PROVEN ≤5 bps</span></li>
 <li>Agent lane: <span class="tag ok">PROVEN config</span></li>
 <li>Mandate account: <span class="tag bad">UNKNOWN — none exist</span></li></ul>
 <p class="small">Freshness grading mirrors <code>shaddai-oracle-freshness</code>: missing/stale/disagreeing reads fail closed.</p></section>
 
-<section class="card"><h2>Pool / Hermes / Poseidon</h2>
+<section class="card"><h2>Pool / Hermes / Poseidon <span class="tag gold">SNAPSHOT</span></h2>
 <p>Mandate lane fee: <b>1500 pips</b> vs public <b>3000 pips</b> <span class="tag ok">PROVEN config read</span></p>
+<p class="small">Mainnet snapshot config read (block 14794725, 2026-12-01) — not a live quote.</p>
 <p class="small">Hermes: LP-arbitrage hook. Poseidon: oracle feed + hook. PoolManager: Uniswap v4. Gap surcharge not quoted — labelled, not invented.</p></section>
 </div>
 
-<section class="card" style="margin-top:16px"><h2>Deployed contracts</h2>
-<table><thead><tr><th>Contract</th><th>Address</th><th>Role</th><th>Code</th></tr></thead><tbody id="contracts"></tbody></table>
-<p class="small">Addresses from the Troy README (read 2026-12-01). “Code” = live <code>eth_getCode</code> result when RPC is reachable; otherwise UNKNOWN.</p></section>
+<section class="card" style="margin-top:16px"><h2>Deployed contracts <span class="tag gold">Mainnet · README 2026-12-01</span> <span class="tag">LIVE code check</span></h2>
+<div class="tablewrap"><table><thead><tr><th>Contract</th><th>Address</th><th>Role</th><th>Code</th></tr></thead><tbody id="contracts"></tbody></table></div>
+<p class="small">Mainnet addresses from the Troy README (read 2026-12-01). “Code” = live <code>eth_getCode</code> result when RPC is reachable; otherwise UNKNOWN. On testnet view these remain Mainnet addresses — labelled, not switched.</p></section>
 
 <div class="grid">
-<section class="card"><h2>Prepare an intent (unsigned)</h2>
-<p class="small">Prepare-only: you sign in your own wallet. We hold no keys, sign nothing, custody nothing. Laws shown before any action: max 3× leverage, &gt;5% price impact blocked, kill switch, refusal log, cost before charge.</p>
-<label>Trade size (USD)<input id="amt" type="number" value="1000" min="1"></label>
+<section class="card"><h2>Prepare an intent (unsigned) <span class="tag gold">PAPER</span></h2>
+<p class="small">Prepare-only: you sign in your own wallet. We hold no keys, sign nothing, custody nothing. Laws enforced before any preparation: max 3× leverage (refused, never clamped), &gt;5% price impact blocked, kill switch halts preparation (release needs owner confirmation), every refusal logged by name, cost shown before charge and explicitly acknowledged. Unknown inputs fail closed.</p>
+<label>Trade size (USD)<input id="amt" type="number" value="1000" min="0.01" step="any"></label>
+<label>Leverage (×, max 3)<input id="lev" type="number" value="1" min="1" step="any"></label>
+<label>Price impact (%, max 5 — required)<input id="impact" type="number" placeholder="e.g. 0.5" min="0" step="any"></label>
 <p>Lane cost: <b id="laneCost">—</b> · Public cost: <b id="pubCost">—</b> · Saving: <b id="saving">—</b></p>
-<button id="prep">Prepare unsigned intent</button><pre id="intentOut">No intent prepared.</pre></section>
+<p class="small">Costs use the Mainnet snapshot pool config above (block 14794725, 2026-12-01) — lane fee only; slippage is unknown on this snapshot dashboard and is labelled, never invented. Re-verify before signing.</p>
+<label class="small"><input id="costAck" type="checkbox" style="width:auto"> I acknowledge the estimated lane cost shown above (cost before charge).</label>
+<p><button id="prep">Prepare unsigned intent</button></p><pre id="intentOut">No intent prepared.</pre>
+<p class="small">Kill switch: <b id="ksState">clear</b></p>
+<p><button id="ksEngage">Engage kill switch</button></p>
+<label class="small"><input id="ksOwnerConfirm" type="checkbox" style="width:auto"> Owner confirmation for kill-switch release</label>
+<p><button id="ksRelease">Release kill switch</button></p>
+<p class="small">Refusal log (every refusal, named):</p><pre id="refusalLog">No refusals logged.</pre></section>
 
 <section class="card"><h2>Adapters</h2><div id="adapters"></div>
 <p class="small">Adapters are optional slots behind documented interfaces. The page works fully without them.</p></section>
@@ -57,4 +67,4 @@ input,select{background:#06202f;color:var(--txt);border:1px solid var(--line);bo
 <p class="small">Upstream Troy contracts are <b>unaudited</b> per their README and licensed BSL-1.1 (non-production use; change date 2028-11-27). This dashboard is an open-source contribution, <b>not production-ready</b>, and not financial advice. Verify addresses independently. Nothing here moves value; any future signing happens only in your own wallet after your explicit approval.</p>
 <p class="small">Upstream: <a href="https://github.com/troy-protocol/troy-protocol">troy-protocol/troy-protocol</a> · Fork: <a href="https://github.com/IzzoSol/troy-protocol-ShaddaiAI-Izzo-">IzzoSol/troy-protocol-ShaddaiAI-Izzo-</a> · Built by Shaddai. Upstream attribution and license preserved.</p></section>
 </div>
-<script src="config.js"></script><script src="app.js"></script></body></html>
+<script src="config.js"></script><script src="laws.js"></script><script src="app.js"></script></body></html>

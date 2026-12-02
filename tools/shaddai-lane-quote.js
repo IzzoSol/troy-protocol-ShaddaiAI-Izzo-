@@ -29,9 +29,11 @@ function assessLaneQuote(args) {
 
   findings.push(finding('amount-known', isFiniteNumber(amountUsd) && amountUsd > 0,
     isFiniteNumber(amountUsd) ? 'Trade size $' + amountUsd + '.' : 'Trade size unknown; fail closed.'));
-  findings.push(finding('base-fee-known', isFiniteNumber(cfg.baseFeePips) && cfg.baseFeePips > 0,
+  // Pips are onchain integers; 1,000,000 pips = 100% of notional, so a
+  // larger or fractional fee is an implausible configuration, not a quote.
+  findings.push(finding('base-fee-known', Number.isInteger(cfg.baseFeePips) && cfg.baseFeePips > 0 && cfg.baseFeePips <= 1_000_000,
     isFiniteNumber(cfg.baseFeePips) ? 'Base fee ' + cfg.baseFeePips + ' pips.' : 'Base fee unknown; fail closed.'));
-  findings.push(finding('agent-fee-known', isFiniteNumber(cfg.agentFeePips) && cfg.agentFeePips >= 0,
+  findings.push(finding('agent-fee-known', Number.isInteger(cfg.agentFeePips) && cfg.agentFeePips >= 0 && cfg.agentFeePips <= 1_000_000,
     isFiniteNumber(cfg.agentFeePips) ? 'Agent fee ' + cfg.agentFeePips + ' pips.' : 'Agent fee unknown; fail closed.'));
   const laneDiscount = isFiniteNumber(cfg.baseFeePips) && isFiniteNumber(cfg.agentFeePips)
     && cfg.agentFeePips < cfg.baseFeePips;
@@ -41,6 +43,14 @@ function assessLaneQuote(args) {
   findings.push(finding('config-proven', cfg.proven === true,
     cfg.proven === true ? 'Fee configuration proven by an onchain read.'
       : 'Fee configuration not proven by an onchain read; quote stays unknown.'));
+  // Extreme sizes overflow fee arithmetic to Infinity (which JSON
+  // would render as null beside ok:true); such a quote is not a quote.
+  const rawMandate = feeFor(amountUsd, cfg.agentFeePips);
+  const rawPublic = feeFor(amountUsd, cfg.baseFeePips);
+  const feesFinite = isFiniteNumber(rawMandate) && isFiniteNumber(rawPublic)
+    && isFiniteNumber(rawMandate * 1e6) && isFiniteNumber(rawPublic * 1e6);
+  findings.push(finding('fees-finite', feesFinite,
+    feesFinite ? 'Quoted fees are finite.' : 'Fee arithmetic overflows at this size; fail closed.'));
 
   const blockers = findings.filter((f) => !f.pass);
   const quoted = blockers.length === 0;

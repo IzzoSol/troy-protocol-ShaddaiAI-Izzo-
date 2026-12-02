@@ -1,0 +1,1 @@
+{"description":"Paper-only revenue-share and holder-airdrop planners for the Elysium remake loop. No transfers, no signing, no entitlement claims.","name":"shaddai-revenue-airdrop-paper-planners","private":true,"scripts":{"example":"node examples/example.js","test":"node --test test/*.test.js"},"type":"module","version":"0.1.0"}

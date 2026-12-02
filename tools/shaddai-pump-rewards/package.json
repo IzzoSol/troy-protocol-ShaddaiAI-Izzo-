@@ -1,0 +1,1 @@
+{"description":"SIM paper planner: already-received Pump.fun creator rewards -> Troy mandate intent plan. No keys, no signing, no live trades.","engines":{"node":">=18"},"name":"pump-rewards-planner","private":true,"scripts":{"demo":"node examples/demo.js","test":"node --test test/pump-rewards-planner.test.js"},"version":"0.1.0"}

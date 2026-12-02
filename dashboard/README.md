@@ -34,7 +34,7 @@ Mainnet (chain 99901) and testnet (chain 99801) are labelled on every panel. If 
 - Oracle freshness evidence (snapshot-labelled, block 14794725, 2026-12-01)
 - Deployed-contract table with live `eth_getCode` checks and explorer links when configured
 - Pool / Hermes / Poseidon summary (mandate lane 1500 vs public 3000 pips, proven config read)
-- Unsigned intent preparation with mandate Laws and cost-before-charge (you sign in your own wallet; Shaddai holds no keys)
+- Unsigned intent preparation with mandate Laws enforced in `laws.js`, mirroring the mandate paper desk (consistency audit 2026-12-01): leverage above 3× refused (never clamped), price impact above 5% blocked, kill switch halts preparation with owner-confirmed release, every refusal logged under the paper desk's named codes, and cost shown before charge with explicit acknowledgement required. Unknown inputs fail closed. Slippage is labelled unknown (snapshot dashboard, no live oracle price) and excluded from the lane-fee estimate — never invented. You sign in your own wallet; Shaddai holds no keys
 - Adapter slots (sh-ui, Hyperframes motion, ZEROX/0x public API, Asimov MCP) — each labelled LIVE/SIM/PROPOSAL; the page works without them
 
 ## Tests

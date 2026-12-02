@@ -70,10 +70,38 @@ t('custom tolerance respected', () => {
 t('deviationBps math', () => {
   assert.strictEqual(Math.round(deviationBps(101, 100)), 100);
   assert.strictEqual(deviationBps(1, 0), null);
+  assert.strictEqual(deviationBps(0, 100), null);
+  assert.strictEqual(deviationBps(-5, 100), null);
+  assert.strictEqual(deviationBps(NaN, 100), null);
 });
 t('execution label stays none', () => {
   const r = assessOracleFreshness(freshBundle());
   assert.ok(r.execution.startsWith('none'));
+});
+
+t('unparseable evaluation time fails closed', () => {
+  const b = freshBundle(); b.now = 'garbage'; b.spot.asOf = new Date().toISOString();
+  const r = assessOracleFreshness(b);
+  assert.strictEqual(r.ok, false);
+  assert.ok(r.blockers.includes('now-known'));
+});
+t('NaN limit fails closed instead of defaulting', () => {
+  const b = freshBundle(); b.maxDeviationBps = NaN;
+  const r = assessOracleFreshness(b);
+  assert.strictEqual(r.ok, false);
+  assert.ok(r.blockers.includes('limits-known'));
+});
+t('stale TWAP timestamp fails closed when supplied', () => {
+  const b = freshBundle(); b.twap.asOf = '2026-12-01T19:00:00.000Z';
+  const r = assessOracleFreshness(b);
+  assert.strictEqual(r.ok, false);
+  assert.ok(r.blockers.includes('twap-fresh'));
+});
+t('stale second-source timestamp fails closed when supplied', () => {
+  const b = freshBundle(); b.secondSource.asOf = '2026-12-01T19:00:00.000Z';
+  const r = assessOracleFreshness(b);
+  assert.strictEqual(r.ok, false);
+  assert.ok(r.blockers.includes('second-source-fresh'));
 });
 
 console.log(passed + ' passed, 0 failed');

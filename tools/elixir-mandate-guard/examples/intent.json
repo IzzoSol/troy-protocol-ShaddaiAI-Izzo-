@@ -1,0 +1,1 @@
+{"intent_id":"intent-001","mandate_id":"mandate-paper-001","price_deviation_bps":50,"scope":"trade","selector":"0xa9059cbb","session_key_id":"session-paper-001","spent_today_before":1000,"target":"0x2222222222222222222222222222222222222222","timestamp":1767312000,"twap_status":"live","value":500}
